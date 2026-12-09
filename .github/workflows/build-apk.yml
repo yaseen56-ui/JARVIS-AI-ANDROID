@@ -1,0 +1,58 @@
+name: Build JARVIS APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract uploaded project ZIP
+        shell: bash
+        run: |
+          set -e
+          ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No project ZIP found in the repository root."
+            exit 1
+          fi
+          mkdir -p /tmp/jarvis-project
+          unzip -q "$ZIP_FILE" -d /tmp/jarvis-project
+          SETTINGS_FILE="$(find /tmp/jarvis-project -name settings.gradle -type f -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "settings.gradle was not found inside the ZIP."
+            exit 1
+          fi
+          PROJECT_ROOT="$(dirname "$SETTINGS_FILE")"
+          cp -a "$PROJECT_ROOT"/. .
+          test -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build debug APK
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.9'
+          arguments: --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-AI-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+          
